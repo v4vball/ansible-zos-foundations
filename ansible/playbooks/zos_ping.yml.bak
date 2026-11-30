@@ -10,7 +10,10 @@
   tasks:
 # Lab: Workflow_1: One cycle through the workflow 
 # This is where to add the task to ping the z/OS node.
-      
+    - name: Ping z/OS
+      zos_ping:
+      register: response
+
     - name: Display response
       debug:
         msg: "{{ response.ping }}"
