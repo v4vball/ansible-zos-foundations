@@ -16,4 +16,4 @@
 
     - name: Display response
       debug:
-        msg: "{{ response.output[0].stdout_lines }}"
+        msg: "{{ response.output[0].content}}"
