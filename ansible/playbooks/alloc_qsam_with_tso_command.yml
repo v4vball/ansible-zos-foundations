@@ -1,0 +1,32 @@
+- name: Allocate data set on z/OS
+  hosts: zos
+  gather_facts: false
+  collections:
+    - ibm.ibm_zos_core
+  environment: "{{ environment_vars }}"
+
+  vars:
+    dataset_name: GAMA01.TEST.QSAM1
+
+  tasks:
+    - name: Check whether the dataset exists
+      zos_stat:
+        name: "{{ dataset_name }}"
+        type: data_set
+      register: dataset_info
+
+    - name: Delete existing data set
+      zos_tso_command:
+        commands:
+          - "DELETE '{{ dataset_name }}'"
+      when: dataset_info.stat.exists
+
+    - name: Allocate data set
+      zos_tso_command:
+        commands:
+          - "ALLOC DA('{{ dataset_name }}') NEW DSORG(PS) RECFM(F,B) LRECL(80) BLKSIZE(32000) TRACKS SPACE(5,2) CATALOG"
+      register: response
+
+    - name: Display allocation response
+      debug:
+        var: response
