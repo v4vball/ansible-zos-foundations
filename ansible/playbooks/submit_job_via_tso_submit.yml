@@ -12,9 +12,9 @@
       register: tso_result
 
     - name: Display the entire JSON document 
-      ansible.buildtin.debug:
+      ansible.builtin.debug:
         var: tso_result 
-        
+
     - name: Assert the command returned RC 0
       ansible.builtin.assert:
         that:
