@@ -5,10 +5,21 @@
 
   vars:
     document:
-# You complete this as part of Lab: JSON 1: Processing JSON in Ansible
+      jobname: PIGLIST
+      rc: 4
+      desc: List fictional pigs
+      swine:
+        - name: Porky Pig
+          origin: Looney Tunes
+        - name: Napoleon
+          origin: Animal Farm
+        - name: Miss Piggy
+          origin: The Muppets
 
   tasks:
     - name: Show individual elements
       ansible.builtin.debug:
         msg:
-# You complete this as part of Lab: JSON 1: Processing JSON in Ansible
+          - "jobname: {{ document.jobname }}"
+          - "desc: {{ document.desc }}"
+          - "third array element: {{ document.swine[2].name }} from {{ document.swine[2].origin }}"
