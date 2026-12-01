@@ -1,0 +1,19 @@
+# This playbook executes a TSO LISTDS command on a z/OS node.
+
+- name: Execute TSO LISTDS on z/OS
+  hosts: zos
+  gather_facts: false
+  collections:
+    - ibm.ibm_zos_core
+  environment: "{{ environment_vars }}"
+
+  tasks:
+    - name: Execute TSO LISTDS command
+      zos_tso_command:
+        commands:
+          - "LISTDS 'GAMA01.*'"
+      register: response
+
+    - name: Display response
+      debug:
+        msg: "{{ response.output[0].stdout_lines }}"
