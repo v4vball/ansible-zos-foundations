@@ -9,17 +9,11 @@
     dataset_name: GAMA01.TEST.QSAM1
 
   tasks:
-    - name: Check whether the dataset exists
-      zos_stat:
-        name: "{{ dataset_name }}"
-        type: data_set
-      register: dataset_info
-
     - name: Delete existing data set
       zos_tso_command:
         commands:
           - "DELETE '{{ dataset_name }}'"
-      when: dataset_info.stat.exists
+      ignore_errors: true
 
     - name: Allocate data set
       zos_tso_command:
