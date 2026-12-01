@@ -1,25 +1,25 @@
 ---
-- name: Submit job using TSO
+- name: Submit JCL and retrieve job output
   hosts: zoslab
   gather_facts: false
-  environment: "{{ environment_vars }}" 
+  environment: "{{ environment_vars }}"
 
   tasks:
-    - name: Execute TSO command
-      ibm.ibm_zos_core.zos_tso_command:
-        commands:
-          - "SUBMIT 'IBMUSER.LAB.JCL(RACFCMDS)'"
-      register: tso_result
+    - name: Submit JCL
+      ibm.ibm_zos_core.zos_job_submit:
+        src: IBMUSER.LAB.JCL(RACFCMDS)
+        location: data_set
+        wait_time_s: 60
+        return_output: true
+      register: job_result
 
-    - name: Display the entire JSON document 
+    - name: Display entire JSON document
       ansible.builtin.debug:
-        var: tso_result 
+        var: job_result
 
-    - name: Assert the command returned RC 0
+    - name: Assert job completed with RC 0
       ansible.builtin.assert:
         that:
-          - tso_result.output[0].rc == 0
-        fail_msg: "Job failed with RC {{ tso_result.output[0].rc }}"
+          - job_result.jobs[0].ret_code.code == 0
+        fail_msg: "Job execution failed"
         success_msg: "Job completed with RC 0"
-
-
