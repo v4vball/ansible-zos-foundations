@@ -7,7 +7,7 @@
   tasks:
     - name: Submit JCL
       ibm.ibm_zos_core.zos_job_submit:
-        src: IBMUSER.LAB.JCL(RACFCMDS)
+        src: GAMA01.LAB.JCL(CRSRCLIB)
         location: DATA_SET
         wait_time_s: 60
         return_output: true

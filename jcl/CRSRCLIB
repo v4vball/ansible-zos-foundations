@@ -1,0 +1,26 @@
+ //CRSRCLIB  JOB ,'ALLOC DATASET',
+//             CLASS=A,MSGCLASS=X,MSGLEVEL=(1,1),
+//             TIME=1440,REGION=0M,
+//*            RESTART=STEPNAME,
+//             NOTIFY=&SYSUID
+//*********************************************************************
+//*
+//* DELETE EXISTING DATA SET
+//*
+//DELETE   EXEC PGM=IEFBR14
+//DD01     DD DSN=GAMA01.LAB.JCL,
+//            DISP=(OLD,DELETE,DELETE),
+//            UNIT=SYSDA,
+//            SPACE=(TRK,(1,1))
+//*
+//* ALLOCATE NEW PDSE DATA SET
+//*
+//ALLOC    EXEC PGM=IEFBR14
+//DD01     DD DSN=GAMA01.LAB.JCL,
+//            DISP=(NEW,CATLG,DELETE),
+//            UNIT=SYSDA,
+//            SPACE=(TRK,(5,2)),
+//            DSNTYPE=LIBRARY,
+//            DCB=(DSORG=PO,RECFM=FB,
+//            LRECL=80,BLKSIZE=32000)
+//
