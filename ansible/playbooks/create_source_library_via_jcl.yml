@@ -1,6 +1,6 @@
 ---
 - name: Allocate developer source libraries (PDSEs) via JCL template
-  hosts: zos_host
+  hosts: zos
   gather_facts: false
   collections:
     - ibm.ibm_zos_core
