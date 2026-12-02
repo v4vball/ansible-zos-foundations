@@ -1,26 +1,75 @@
-- name: Allocate data set on z/OS
-  hosts: zos
+
+---
+- name: Allocate developer source libraries via JCL template
+  hosts: zoslab
   gather_facts: false
   collections:
     - ibm.ibm_zos_core
-  environment: "{{ environment_vars }}"
 
   vars:
-    dataset_name: GAMA01.TEST.QSAM1
+    source_libraries:
+      - { llq: COBOL,   primary: 30, secondary: 15 }
+      - { llq: COPY,    primary: 15, secondary: 10 }
+      - { llq: BMSMAPS, primary: 10, secondary: 5 }
+      - { llq: JCL,     primary: 30, secondary: 15 }
+      - { llq: SQL,     primary: 10, secondary: 5 }
+      - { llq: REXX,    primary: 10, secondary: 5 }
+
+    developers:
+      - { userid: GAMA003, mlq: DEV }
+      - { userid: GAMA004, mlq: TST }
+
+    dataset_list: "{{ developers | product(source_libraries) | list }}"
 
   tasks:
-    - name: Delete existing data set
-      zos_tso_command:
-        commands:
-          - "DELETE '{{ dataset_name }}'"
-      ignore_errors: true
+    - name: Create local directory for generated JCL
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/rendered_jcl"
+        state: directory
+      delegate_to: localhost
 
-    - name: Allocate data set
-      zos_tso_command:
-        commands:
-          - "ALLOC DA('{{ dataset_name }}') NEW DSORG(PS) RECFM(F,B) LRECL(80) BLKSIZE(32000) TRACKS SPACE(5,2) CATALOG"
-      register: response
+    - name: Generate JCL from Jinja2 template
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/templates/create_source_library.jcl.j2"
+        dest: "{{ playbook_dir }}/rendered_jcl/{{ hlq }}.{{ mlq }}.{{ llq }}.jcl"
+        mode: "0600"
+      vars:
+        hlq: "{{ item.0.userid }}"
+        mlq: "{{ item.0.mlq }}"
+        llq: "{{ item.1.llq }}"
+        primary_space: "{{ item.1.primary }}"
+        secondary_space: "{{ item.1.secondary }}"
+      loop: "{{ dataset_list }}"
+      loop_control:
+        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+      delegate_to: localhost
 
-    - name: Display allocation response
-      debug:
-        var: response
+    - name: Display generated JCL
+      ansible.builtin.debug:
+        msg: "{{ lookup('file', playbook_dir + '/rendered_jcl/' + item.0.userid + '.' + item.0.mlq + '.' + item.1.llq + '.jcl') }}"
+      loop: "{{ dataset_list }}"
+
+    - name: Submit generated JCL
+      ibm.ibm_zos_core.zos_job_submit:
+        src: "{{ playbook_dir }}/rendered_jcl/{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}.jcl"
+        location: LOCAL
+        use_template: false
+        wait_time_s: 60
+        return_output: true
+      environment: "{{ environment_vars }}"
+      loop: "{{ dataset_list }}"
+      loop_control:
+        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+      register: job_result
+
+    - name: Display the entire JSON document
+      ansible.builtin.debug:
+        var: job_result
+
+    - name: Assert all jobs returned RC 0
+      ansible.builtin.assert:
+        that:
+          - item.jobs[0].ret_code.code == 0
+        fail_msg: "Job failed"
+        success_msg: "Job completed with RC 0"
+      loop: "{{ job_result.results }}"
