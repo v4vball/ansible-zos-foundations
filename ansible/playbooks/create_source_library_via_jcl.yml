@@ -1,4 +1,3 @@
-
 ---
 - name: Create source libraries for developers
   hosts: zoslab
@@ -7,13 +6,7 @@
 
   vars:
     developers:
-      - hlq: GAMA06
-        mlq: DEV
-
-      - hlq: GAMA07
-        mlq: TST
-
-      - hlq: GAMA08
+      - hlq: GAMA001
         mlq: DEV
 
     libraries:
