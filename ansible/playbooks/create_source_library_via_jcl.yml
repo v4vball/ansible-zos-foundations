@@ -7,58 +7,26 @@
     - ibm.ibm_zos_core
 
   vars:
-    # Define the 6 required libraries and their DASD track allocations
     source_libraries:
-      - llq: COBOL
-        primary: 30
-        secondary: 15
-      - llq: COPY
-        primary: 15
-        secondary: 10
-      - llq: BMSMAPS
-        primary: 10
-        secondary: 5
-      - llq: JCL
-        primary: 30
-        secondary: 15
-      - llq: SQL
-        primary: 10
-        secondary: 5
-      - llq: REXX
-        primary: 10
-        secondary: 5
+      - { llq: COBOL,   primary: 30, secondary: 15 }
+      - { llq: COPY,    primary: 15, secondary: 10 }
+      - { llq: BMSMAPS, primary: 10, secondary: 5 }
+      - { llq: JCL,     primary: 30, secondary: 15 }
+      - { llq: SQL,     primary: 10, secondary: 5 }
+      - { llq: REXX,    primary: 10, secondary: 5 }
 
-    # Define at least two developers (one programmer -> DEV, one tester -> TST)
     developers:
-      - userid: GAMA001
-        role: programmer
-        mlq: DEV
-      - userid: GAMA002
-        role: tester
-        mlq: TST
+      - { userid: GAMA001, mlq: DEV }
+      - { userid: GAMA002, mlq: TST }
 
   tasks:
-    - name: Build combined list of developer and library combinations
-      ansible.builtin.set_fact:
-        dev_library_list: "{{ developers | product(source_libraries) | list }}"
-
-    - name: Check if target PDSE datasets already exist
-      ibm.ibm_zos_core.zos_find:
-        patterns:
-          - "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
-      loop: "{{ dev_library_list }}"
+    - name: Delete existing PDSE datasets if present
+      ibm.ibm_zos_core.zos_data_set:
+        name: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+        state: absent
+      loop: "{{ developers | product(source_libraries) | list }}"
       loop_control:
         label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
-      register: existing_datasets
-
-    - name: Delete existing PDSE datasets if found
-      ibm.ibm_zos_core.zos_data_set:
-        name: "{{ item.item.0.userid }}.{{ item.item.0.mlq }}.{{ item.item.1.llq }}"
-        state: absent
-      loop: "{{ existing_datasets.results }}"
-      loop_control:
-        label: "{{ item.item.0.userid }}.{{ item.item.0.mlq }}.{{ item.1.llq }}"
-      when: item.matched | length > 0
 
     - name: Submit JCL from Jinja2 template for source libraries
       ibm.ibm_zos_core.zos_job_submit:
@@ -72,6 +40,6 @@
         llq: "{{ item.1.llq }}"
         primary_space: "{{ item.1.primary }}"
         secondary_space: "{{ item.1.secondary }}"
-      loop: "{{ dev_library_list }}"
+      loop: "{{ developers | product(source_libraries) | list }}"
       loop_control:
         label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
