@@ -1,7 +1,8 @@
 ---
 - name: Allocate developer source libraries (PDSEs) via JCL template
-  hosts: zos
+  hosts: zoslab
   gather_facts: false
+  environment: "{{ environment_vars }}"
   collections:
     - ibm.ibm_zos_core
 
@@ -56,7 +57,7 @@
         state: absent
       loop: "{{ existing_datasets.results }}"
       loop_control:
-        label: "{{ item.item.0.userid }}.{{ item.item.0.mlq }}.{{ item.item.1.llq }}"
+        label: "{{ item.item.0.userid }}.{{ item.item.0.mlq }}.{{ item.1.llq }}"
       when: item.matched | length > 0
 
     - name: Submit JCL from Jinja2 template for source libraries
