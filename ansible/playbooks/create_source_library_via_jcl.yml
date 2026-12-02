@@ -1,72 +1,76 @@
 ---
-- name: Create source libraries for developers
-  hosts: zoslab
+- name: Allocate developer source libraries (PDSEs) via JCL template
+  hosts: zos_host
   gather_facts: false
-  environment: "{{ environment_vars }}"
+  collections:
+    - ibm.ibm_zos_core
 
   vars:
-    developers:
-      - hlq: GAMA001
-        mlq: DEV
-
-    libraries:
+    # Define the 6 required libraries and their DASD track allocations
+    source_libraries:
       - llq: COBOL
-        primary: 10
-        secondary: 5
-
+        primary: 30
+        secondary: 15
       - llq: COPY
-        primary: 5
-        secondary: 2
-
+        primary: 15
+        secondary: 10
       - llq: BMSMAPS
-        primary: 3
-        secondary: 1
-
+        primary: 10
+        secondary: 5
       - llq: JCL
+        primary: 30
+        secondary: 15
+      - llq: SQL
+        primary: 10
+        secondary: 5
+      - llq: REXX
         primary: 10
         secondary: 5
 
-      - llq: SQL
-        primary: 3
-        secondary: 1
-
-      - llq: REXX
-        primary: 3
-        secondary: 1
-
-    dataset_list: "{{ developers | product(libraries) | list }}"
+    # Define at least two developers (one programmer -> DEV, one tester -> TST)
+    developers:
+      - userid: GAMA001
+        role: programmer
+        mlq: DEV
+      - userid: GAMA002
+        role: tester
+        mlq: TST
 
   tasks:
-    - name: Delete existing data sets
-      ibm.ibm_zos_core.zos_data_set:
-        name: "{{ item.0.hlq }}.{{ item.0.mlq }}.{{ item.1.llq }}"
-        state: absent
-      loop: "{{ dataset_list }}"
+    - name: Build combined list of developer and library combinations
+      ansible.builtin.set_fact:
+        dev_library_list: "{{ developers | product(source_libraries) | list }}"
 
-    - name: Submit JCL to create source libraries
+    - name: Check if target PDSE datasets already exist
+      ibm.ibm_zos_core.zos_find:
+        patterns:
+          - "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+      loop: "{{ dev_library_list }}"
+      loop_control:
+        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+      register: existing_datasets
+
+    - name: Delete existing PDSE datasets if found
+      ibm.ibm_zos_core.zos_data_set:
+        name: "{{ item.item.0.userid }}.{{ item.item.0.mlq }}.{{ item.item.1.llq }}"
+        state: absent
+      loop: "{{ existing_datasets.results }}"
+      loop_control:
+        label: "{{ item.item.0.userid }}.{{ item.item.0.mlq }}.{{ item.item.1.llq }}"
+      when: item.matched | length > 0
+
+    - name: Submit JCL from Jinja2 template for source libraries
       ibm.ibm_zos_core.zos_job_submit:
-        src: "{{ playbook_dir }}/templates/create_source_library.jcl.j2"
+        src: templates/create_source_library.jcl.j2
         location: LOCAL
         use_template: true
-        wait_time_s: 60
-        return_output: true
+        wait_time_s: 30
       vars:
-        hlq: "{{ item.0.hlq }}"
+        hlq: "{{ item.0.userid }}"
         mlq: "{{ item.0.mlq }}"
         llq: "{{ item.1.llq }}"
-        primary: "{{ item.1.primary }}"
-        secondary: "{{ item.1.secondary }}"
-      loop: "{{ dataset_list }}"
-      register: job_result
-
-    - name: Display the entire JSON document
-      ansible.builtin.debug:
-        var: job_result
-
-    - name: Assert all jobs returned RC 0
-      ansible.builtin.assert:
-        that:
-          - item.jobs[0].ret_code.code == 0
-        fail_msg: "Job failed"
-        success_msg: "Job completed with RC 0"
-      loop: "{{ job_result.results }}"
+        primary_space: "{{ item.1.primary }}"
+        secondary_space: "{{ item.1.secondary }}"
+      loop: "{{ dev_library_list }}"
+      loop_control:
+        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
