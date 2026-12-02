@@ -1,3 +1,4 @@
+
 ---
 - name: Allocate developer source libraries via JCL template
   hosts: zoslab
@@ -15,8 +16,8 @@
       - { llq: REXX,    primary: 10, secondary: 5 }
 
     developers:
-      - { userid: GAMA001, mlq: DEV }
-      - { userid: GAMA002, mlq: TST }
+      - { userid: GAMA003, mlq: DEV }
+      - { userid: GAMA004, mlq: TST }
 
     dataset_list: "{{ developers | product(source_libraries) | list }}"
 
