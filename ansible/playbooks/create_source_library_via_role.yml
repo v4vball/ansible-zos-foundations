@@ -1,0 +1,33 @@
+---
+- name: Allocate developer source libraries using a role
+  hosts: zoslab
+  gather_facts: false
+
+  vars:
+    dataset_list:
+      - { dataset_name: GAMA003.DEV.COBOL, primary: 30, secondary: 15 }
+      - { dataset_name: GAMA003.DEV.COPY, primary: 15, secondary: 10 }
+      - { dataset_name: GAMA003.DEV.BMSMAPS, primary: 10, secondary: 5 }
+      - { dataset_name: GAMA003.DEV.JCL, primary: 30, secondary: 15 }
+      - { dataset_name: GAMA003.DEV.SQL, primary: 10, secondary: 5 }
+      - { dataset_name: GAMA003.DEV.REXX, primary: 10, secondary: 5 }
+
+      - { dataset_name: GAMA004.TST.COBOL, primary: 30, secondary: 15 }
+      - { dataset_name: GAMA004.TST.COPY, primary: 15, secondary: 10 }
+      - { dataset_name: GAMA004.TST.BMSMAPS, primary: 10, secondary: 5 }
+      - { dataset_name: GAMA004.TST.JCL, primary: 30, secondary: 15 }
+      - { dataset_name: GAMA004.TST.SQL, primary: 10, secondary: 5 }
+      - { dataset_name: GAMA004.TST.REXX, primary: 10, secondary: 5 }
+
+  tasks:
+    - name: Allocate each source library
+      ansible.builtin.include_role:
+        name: allocate_source_library
+      vars:
+        dataset_name: "{{ library.dataset_name }}"
+        primary_space: "{{ library.primary }}"
+        secondary_space: "{{ library.secondary }}"
+      loop: "{{ dataset_list }}"
+      loop_control:
+        loop_var: library
+        label: "{{ library.dataset_name }}"

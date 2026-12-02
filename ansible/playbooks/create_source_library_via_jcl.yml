@@ -6,29 +6,31 @@
     - ibm.ibm_zos_core
 
   vars:
-    source_libraries:
-      - { llq: COBOL,   primary: 30, secondary: 15 }
-      - { llq: COPY,    primary: 15, secondary: 10 }
-      - { llq: BMSMAPS, primary: 10, secondary: 5 }
-      - { llq: JCL,     primary: 30, secondary: 15 }
-      - { llq: SQL,     primary: 10, secondary: 5 }
-      - { llq: REXX,    primary: 10, secondary: 5 }
+    dataset_list:
+      - { dataset_name: GAMA003.DEV.COBOL, primary: 30, secondary: 15 }
+      - { dataset_name: GAMA003.DEV.COPY, primary: 15, secondary: 10 }
+      - { dataset_name: GAMA003.DEV.BMSMAPS, primary: 10, secondary: 5 }
+      - { dataset_name: GAMA003.DEV.JCL, primary: 30, secondary: 15 }
+      - { dataset_name: GAMA003.DEV.SQL, primary: 10, secondary: 5 }
+      - { dataset_name: GAMA003.DEV.REXX, primary: 10, secondary: 5 }
 
-    developers:
-      - { userid: GAMA003, mlq: DEV }
-      - { userid: GAMA004, mlq: TST }
-
-    dataset_list: "{{ developers | product(source_libraries) | list }}"
+      - { dataset_name: GAMA004.TST.COBOL, primary: 30, secondary: 15 }
+      - { dataset_name: GAMA004.TST.COPY, primary: 15, secondary: 10 }
+      - { dataset_name: GAMA004.TST.BMSMAPS, primary: 10, secondary: 5 }
+      - { dataset_name: GAMA004.TST.JCL, primary: 30, secondary: 15 }
+      - { dataset_name: GAMA004.TST.SQL, primary: 10, secondary: 5 }
+      - { dataset_name: GAMA004.TST.REXX, primary: 10, secondary: 5 }
 
   tasks:
     - name: Delete existing source libraries
-      ibm.ibm_zos_core.zos_data_set:
-        name: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
-        state: absent
-      environment: "{{ environment_vars }}"
+      ansible.builtin.include_role:
+        name: delete_dataset
+      vars:
+        dataset_name: "{{ library.dataset_name }}"
       loop: "{{ dataset_list }}"
       loop_control:
-        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+        loop_var: library
+        label: "{{ library.dataset_name }}"
 
     - name: Create local directory for generated JCL
       ansible.builtin.file:
@@ -36,48 +38,20 @@
         state: directory
       delegate_to: localhost
 
-    - name: Generate JCL from Jinja2 template
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/templates/create_source_library.jcl.j2"
-        dest: "{{ playbook_dir }}/rendered_jcl/{{ hlq }}.{{ mlq }}.{{ llq }}.jcl"
-        mode: "0600"
+    - name: Allocate each source library
+      ansible.builtin.include_role:
+        name: submit_jcl
       vars:
-        hlq: "{{ item.0.userid }}"
-        mlq: "{{ item.0.mlq }}"
-        llq: "{{ item.1.llq }}"
-        primary_space: "{{ item.1.primary }}"
-        secondary_space: "{{ item.1.secondary }}"
+        dataset_name: "{{ library.dataset_name }}"
+        primary_space: "{{ library.primary }}"
+        secondary_space: "{{ library.secondary }}"
+        jcl_template: create_source_library.jcl.j2
+        jcl_path: "{{ playbook_dir }}/rendered_jcl/{{ library.dataset_name }}.jcl"
       loop: "{{ dataset_list }}"
       loop_control:
-        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
-      delegate_to: localhost
+        loop_var: library
+        label: "{{ library.dataset_name }}"
 
-    - name: Display generated JCL
+    - name: Display completion message
       ansible.builtin.debug:
-        msg: "{{ lookup('file', playbook_dir + '/rendered_jcl/' + item.0.userid + '.' + item.0.mlq + '.' + item.1.llq + '.jcl') }}"
-      loop: "{{ dataset_list }}"
-
-    - name: Submit generated JCL
-      ibm.ibm_zos_core.zos_job_submit:
-        src: "{{ playbook_dir }}/rendered_jcl/{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}.jcl"
-        location: LOCAL
-        use_template: false
-        wait_time_s: 60
-        return_output: true
-      environment: "{{ environment_vars }}"
-      loop: "{{ dataset_list }}"
-      loop_control:
-        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
-      register: job_result
-
-    - name: Display the entire JSON document
-      ansible.builtin.debug:
-        var: job_result
-
-    - name: Assert all jobs returned RC 0
-      ansible.builtin.assert:
-        that:
-          - item.jobs[0].ret_code.code == 0
-        fail_msg: "Job failed"
-        success_msg: "Job completed with RC 0"
-      loop: "{{ job_result.results }}"
+        msg: "All {{ dataset_list | length }} source libraries allocated successfully"

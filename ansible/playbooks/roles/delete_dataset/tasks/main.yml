@@ -1,0 +1,6 @@
+---
+- name: Delete existing data set
+  ibm.ibm_zos_core.zos_data_set:
+    name: "{{ dataset_name }}"
+    state: absent
+  environment: "{{ environment_vars }}"

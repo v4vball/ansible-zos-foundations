@@ -1,0 +1,32 @@
+---
+- name: Generate JCL from Jinja2 template
+  ansible.builtin.template:
+    src: "{{ jcl_template }}"
+    dest: "{{ jcl_path }}"
+    mode: "0600"
+  delegate_to: localhost
+
+- name: Display generated JCL
+  ansible.builtin.debug:
+    msg: "{{ lookup('file', jcl_path) }}"
+
+- name: Submit generated JCL
+  ibm.ibm_zos_core.zos_job_submit:
+    src: "{{ jcl_path }}"
+    location: LOCAL
+    use_template: false
+    wait_time_s: 60
+    return_output: true
+  environment: "{{ environment_vars }}"
+  register: job_result
+
+- name: Display the entire JSON document
+  ansible.builtin.debug:
+    var: job_result
+
+- name: Assert the job returned RC 0
+  ansible.builtin.assert:
+    that:
+      - job_result.jobs[0].ret_code.code == 0
+    fail_msg: "JCL job failed: {{ jcl_path }}"
+    success_msg: "JCL job completed with RC 0: {{ jcl_path }}"
