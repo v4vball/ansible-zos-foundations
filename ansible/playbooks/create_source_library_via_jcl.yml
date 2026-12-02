@@ -1,4 +1,3 @@
-
 ---
 - name: Allocate developer source libraries via JCL template
   hosts: zoslab
@@ -48,15 +47,6 @@
       ansible.builtin.debug:
         msg: "{{ lookup('file', playbook_dir + '/rendered_jcl/' + item.0.userid + '.' + item.0.mlq + '.' + item.1.llq + '.jcl') }}"
       loop: "{{ dataset_list }}"
-
-    - name: Delete existing PDSE datasets if present
-      ibm.ibm_zos_core.zos_data_set:
-        name: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
-        state: absent
-      environment: "{{ environment_vars }}"
-      loop: "{{ dataset_list }}"
-      loop_control:
-        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
 
     - name: Submit generated JCL
       ibm.ibm_zos_core.zos_job_submit:
