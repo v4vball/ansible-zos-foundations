@@ -1,8 +1,8 @@
+
 ---
-- name: Allocate developer source libraries (PDSEs) via JCL template
+- name: Allocate developer source libraries via JCL template
   hosts: zoslab
   gather_facts: false
-  environment: "{{ environment_vars }}"
   collections:
     - ibm.ibm_zos_core
 
@@ -19,27 +19,66 @@
       - { userid: GAMA001, mlq: DEV }
       - { userid: GAMA002, mlq: TST }
 
-  tasks:
-    - name: Delete existing PDSE datasets if present
-      ibm.ibm_zos_core.zos_data_set:
-        name: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
-        state: absent
-      loop: "{{ developers | product(source_libraries) | list }}"
-      loop_control:
-        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+    dataset_list: "{{ developers | product(source_libraries) | list }}"
 
-    - name: Submit JCL from Jinja2 template for source libraries
-      ibm.ibm_zos_core.zos_job_submit:
-        src: templates/create_source_library.jcl.j2
-        location: LOCAL
-        use_template: true
-        wait_time_s: 30
+  tasks:
+    - name: Create local directory for generated JCL
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/rendered_jcl"
+        state: directory
+      delegate_to: localhost
+
+    - name: Generate JCL from Jinja2 template
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/templates/create_source_library.jcl.j2"
+        dest: "{{ playbook_dir }}/rendered_jcl/{{ hlq }}.{{ mlq }}.{{ llq }}.jcl"
+        mode: "0600"
       vars:
         hlq: "{{ item.0.userid }}"
         mlq: "{{ item.0.mlq }}"
         llq: "{{ item.1.llq }}"
         primary_space: "{{ item.1.primary }}"
         secondary_space: "{{ item.1.secondary }}"
-      loop: "{{ developers | product(source_libraries) | list }}"
+      loop: "{{ dataset_list }}"
       loop_control:
         label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+      delegate_to: localhost
+
+    - name: Display generated JCL
+      ansible.builtin.debug:
+        msg: "{{ lookup('file', playbook_dir + '/rendered_jcl/' + item.0.userid + '.' + item.0.mlq + '.' + item.1.llq + '.jcl') }}"
+      loop: "{{ dataset_list }}"
+
+    - name: Delete existing PDSE datasets if present
+      ibm.ibm_zos_core.zos_data_set:
+        name: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+        state: absent
+      environment: "{{ environment_vars }}"
+      loop: "{{ dataset_list }}"
+      loop_control:
+        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+
+    - name: Submit generated JCL
+      ibm.ibm_zos_core.zos_job_submit:
+        src: "{{ playbook_dir }}/rendered_jcl/{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}.jcl"
+        location: LOCAL
+        use_template: false
+        wait_time_s: 60
+        return_output: true
+      environment: "{{ environment_vars }}"
+      loop: "{{ dataset_list }}"
+      loop_control:
+        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+      register: job_result
+
+    - name: Display the entire JSON document
+      ansible.builtin.debug:
+        var: job_result
+
+    - name: Assert all jobs returned RC 0
+      ansible.builtin.assert:
+        that:
+          - item.jobs[0].ret_code.code == 0
+        fail_msg: "Job failed"
+        success_msg: "Job completed with RC 0"
+      loop: "{{ job_result.results }}"
