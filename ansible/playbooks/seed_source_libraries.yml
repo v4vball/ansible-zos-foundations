@@ -10,8 +10,8 @@
 
   vars:
     developers:
-      - { userid: GAMA003, mlq: DEV }
-      - { userid: GAMA004, mlq: TST }
+      - { userid: GAMA001, mlq: DEV }
+      - { userid: GAMA002, mlq: TST }
 
     seed_members:
       - { llq: COBOL, member: HELLO, file: hello.cbl, expected: "PROGRAM-ID. HELLO" }
