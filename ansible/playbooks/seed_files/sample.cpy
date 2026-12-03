@@ -1,0 +1,3 @@
+       01 EMPLOYEE-RECORD.
+          05 EMPLOYEE-ID PIC 9(5).
+          05 EMPLOYEE-NAME PIC X(30).

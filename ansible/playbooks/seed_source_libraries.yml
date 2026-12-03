@@ -1,0 +1,77 @@
+---
+- name: Populate developer source libraries
+  hosts: zoslab
+  gather_facts: false
+
+  collections:
+    - ibm.ibm_zos_core
+
+  environment: "{{ environment_vars }}"
+
+  vars:
+    developers:
+      - { userid: GAMA003, mlq: DEV }
+      - { userid: GAMA004, mlq: TST }
+
+    seed_members:
+      - { llq: COBOL, member: HELLO, file: hello.cbl, expected: "PROGRAM-ID. HELLO" }
+      - { llq: COPY, member: SAMPLE, file: sample.cpy, expected: "EMPLOYEE-RECORD" }
+      - { llq: BMSMAPS, member: SAMPLE, file: sample.bms, expected: "SAMPLE BMS MAPSET" }
+      - { llq: JCL, member: SAMPLE, file: sample.jcl, expected: "PGM=IEFBR14" }
+      - { llq: SQL, member: SAMPLE, file: sample.sql, expected: "FROM EMPLOYEE" }
+      - { llq: REXX, member: SAMPLE, file: sample.rexx, expected: "HELLO FROM ANSIBLE" }
+
+    copy_list: "{{ developers | product(seed_members) | list }}"
+
+  tasks:
+
+    - name: Copy sample files into developer PDSEs
+      zos_copy:
+        src: "{{ playbook_dir }}/seed_files/{{ item.1.file }}"
+        dest: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}({{ item.1.member }})"
+        remote_src: false
+        force: true
+        encoding:
+          from: UTF-8
+          to: IBM-1047
+      loop: "{{ copy_list }}"
+      loop_control:
+        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}({{ item.1.member }})"
+      register: copy_result
+      until: copy_result is succeeded
+      retries: 3
+      delay: 5
+
+    - name: Display copy results
+      ansible.builtin.debug:
+        var: copy_result
+
+    - name: Verify member exists and contains expected text
+      zos_find:
+        pds_patterns:
+          - "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}"
+        patterns:
+          - "{{ item.1.member }}"
+        contains: "{{ item.1.expected }}"
+      loop: "{{ copy_list }}"
+      loop_control:
+        label: "{{ item.0.userid }}.{{ item.0.mlq }}.{{ item.1.llq }}({{ item.1.member }})"
+      register: verify_result
+      until:
+        - verify_result is succeeded
+        - (verify_result.matched | default(0) | int) > 0
+      retries: 3
+      delay: 5
+
+    - name: Assert all members were verified
+      ansible.builtin.assert:
+        that:
+          - item is succeeded
+          - item.matched | int == 1
+        fail_msg: "Member verification failed: {{ item.item }}"
+        success_msg: "Member successfully verified"
+      loop: "{{ verify_result.results }}"
+
+    - name: Display completion message
+      ansible.builtin.debug:
+        msg: "All {{ copy_list | length }} source members copied and verified."
