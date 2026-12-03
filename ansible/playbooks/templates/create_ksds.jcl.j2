@@ -1,0 +1,40 @@
+//{{ job_name }} JOB ,'ALLOC KSDS',
+//             CLASS=A,MSGCLASS=X,MSGLEVEL=(1,1),
+//             TIME=1440,REGION=0M,
+//             NOTIFY=&SYSUID
+//*********************************************************************
+//* ALLOCATE AND LOAD A VSAM KSDS.
+//*********************************************************************
+//CATKSDS  EXEC PGM=IDCAMS
+//DATAIN   DD *
+ALPHA   KEY001SOME DATA HERE
+BETA    KEY002SOME MORE DATA
+GAMMA   KEY003YET MORE DATA, GO FIGURE
+DELTA   KEY052STILL ANOTHER RECORD
+EPSILON KEY088WILL IT EVER END?
+/*
+//SYSPRINT DD SYSOUT=*
+//SYSOUT   DD SYSOUT=*
+//SYSIN    DD *
+ DELETE {{ dataset_name }}
+ IF LASTCC < 9 THEN DO
+   IF LASTCC = 8 THEN SET MAXCC = 0
+   DEFINE CLUSTER (NAME({{ dataset_name }}) -
+     RECORDSIZE({{ record_size }} {{ record_size }}) -
+     CYLINDERS({{ primary }} {{ secondary }}) -
+     CISZ({{ ci_size }}) -
+     FREESPACE({{ free_ci }} {{ free_ca }}) -
+     KEYS({{ key_length }} {{ key_offset }}) -
+     INDEXED) -
+     INDEX (NAME({{ dataset_name }}.INDEX)) -
+     DATA (NAME({{ dataset_name }}.DATA))
+   IF LASTCC = 0 THEN DO
+     REPRO INFILE(DATAIN) -
+       OUTDATASET({{ dataset_name }})
+     IF LASTCC = 0 THEN DO
+       LISTCAT ENTRIES({{ dataset_name }}) ALL
+       PRINT INDATASET({{ dataset_name }}) CHARACTER
+     END
+   END
+ END
+/*

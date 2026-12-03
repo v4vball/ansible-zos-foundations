@@ -1,0 +1,53 @@
+---
+- name: Create VSAM KSDS via JCL template
+  hosts: zoslab
+  gather_facts: false
+
+  collections:
+    - ibm.ibm_zos_core
+
+  vars:
+    job_name: GAMA01K
+    dataset_name: GAMA01.DEMO.KSDS
+    record_size: 80
+    primary: 2
+    secondary: 1
+    ci_size: 4096
+    free_ci: 10
+    free_ca: 20
+    key_length: 6
+    key_offset: 8
+
+  tasks:
+
+    - name: Create rendered JCL directory
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/rendered_jcl"
+        state: directory
+      delegate_to: localhost
+
+    - name: Generate IDCAMS JCL from template
+      ansible.builtin.template:
+        src: create_ksds.jcl.j2
+        dest: "{{ playbook_dir }}/rendered_jcl/create_ksds.jcl"
+      delegate_to: localhost
+
+    - name: Submit IDCAMS JCL
+      zos_job_submit:
+        src: "{{ playbook_dir }}/rendered_jcl/create_ksds.jcl"
+        location: LOCAL
+        wait_time_s: 60
+        return_output: true
+      environment: "{{ environment_vars }}"
+      register: job_result
+
+    - name: Display job output
+      ansible.builtin.debug:
+        var: job_result
+
+    - name: Verify job completed successfully
+      ansible.builtin.assert:
+        that:
+          - job_result.jobs[0].ret_code.code == 0
+        fail_msg: "VSAM KSDS creation failed."
+        success_msg: "VSAM KSDS created successfully."
