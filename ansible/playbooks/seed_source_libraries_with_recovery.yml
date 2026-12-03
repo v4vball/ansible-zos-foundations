@@ -1,0 +1,112 @@
+---
+- name: Seed developer libraries with simple recovery
+  hosts: zoslab
+  gather_facts: false
+  collections:
+    - ibm.ibm_zos_core
+  environment: "{{ environment_vars }}"
+
+  vars:
+    prefix: GAMA003.DEV
+    seed_members:
+      - { llq: COBOL, member: HELLO, file: hello.cbl }
+      - { llq: COPY, member: SAMPLE, file: sample.cpy }
+
+
+  tasks:
+    - name: Check that all source files exist on the control node
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/seed_files/{{ item.file }}"
+      delegate_to: localhost
+      environment: {}
+      loop: "{{ seed_members }}"
+      register: source_check
+      failed_when: not (source_check.stat.isreg | default(false)) or not (source_check.stat.readable | default(false))
+
+    - name: Check which destination members already exist
+      zos_find:
+        pds_patterns:
+          - "{{ prefix }}.{{ item.llq }}"
+        patterns:
+          - "^{{ item.member }}$"
+      loop: "{{ seed_members }}"
+      register: member_check
+
+    - name: Separate existing and missing members
+      ansible.builtin.set_fact:
+        existing_members: "{{ member_check.results | selectattr('matched', 'gt', 0) | map(attribute='item') | list }}"
+        missing_members: "{{ member_check.results | selectattr('matched', 'equalto', 0) | map(attribute='item') | list }}"
+
+    - name: Copy members and recover existing member conflicts
+      block:
+        - name: Copy missing members
+          zos_copy:
+            src: "{{ playbook_dir }}/seed_files/{{ item.file }}"
+            dest: "{{ prefix }}.{{ item.llq }}({{ item.member }})"
+            remote_src: false
+            force: false
+            encoding:
+              from: UTF-8
+              to: IBM-1047
+          loop: "{{ missing_members }}"
+          register: copy_result
+          failed_when: copy_result is failed or not (copy_result.changed | default(false) | bool)
+          until: copy_result is succeeded
+          retries: 3
+          delay: 5
+
+        - name: Detect existing member conflicts
+          ansible.builtin.fail:
+            msg: "Existing sample members need to be replaced."
+          when: existing_members | length > 0
+
+      rescue:
+        - name: Ensure recovery is for a known member conflict
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Detect existing member conflicts'
+            fail_msg: "Unexpected copy failure. No existing members will be deleted."
+
+        - name: Delete existing sample members
+          zos_data_set:
+            name: "{{ prefix }}.{{ item.llq }}({{ item.member }})"
+            type: member
+            state: absent
+          loop: "{{ existing_members }}"
+
+        - name: Copy replacement members
+          zos_copy:
+            src: "{{ playbook_dir }}/seed_files/{{ item.file }}"
+            dest: "{{ prefix }}.{{ item.llq }}({{ item.member }})"
+            remote_src: false
+            force: false
+            encoding:
+              from: UTF-8
+              to: IBM-1047
+          loop: "{{ existing_members }}"
+          register: recovery_copy
+          failed_when: recovery_copy is failed or not (recovery_copy.changed | default(false) | bool)
+          until: recovery_copy is succeeded
+          retries: 3
+          delay: 5
+
+      always:
+        - name: Report end of copy and recovery phase
+          ansible.builtin.debug:
+            msg: "Copy and recovery phase finished. Existing members identified: {{ existing_members | length }}."
+
+    - name: Verify that all six sample members exist
+      zos_find:
+        pds_patterns:
+          - "{{ prefix }}.{{ item.llq }}"
+        patterns:
+          - "^{{ item.member }}$"
+      loop: "{{ seed_members }}"
+      register: verify_result
+      until: verify_result is succeeded and (verify_result.matched | default(0) | int == 1)
+      retries: 3
+      delay: 5
+
+    - name: Display successful completion
+      ansible.builtin.debug:
+        msg: "All {{ seed_members | length }} sample members copied and their existence verified."

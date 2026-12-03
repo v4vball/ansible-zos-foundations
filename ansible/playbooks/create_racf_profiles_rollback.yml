@@ -1,0 +1,80 @@
+---
+- name: Create RACF profiles and roll back on failure
+  hosts: zos
+  gather_facts: false
+
+  vars:
+    racf_profiles:
+      - class: FACILITY
+        name: APP.DEV.BUILD
+        uacc: READ
+      - class: FACILITY
+        name: APP.DEV.SUBMIT
+        uacc: READ
+      - class: FACILITY
+        name: APP.DEV.ADMIN
+        uacc: NONE
+
+  tasks:
+    - name: Initialize rollback tracking
+      ansible.builtin.set_fact:
+        created_racf_profiles: []
+
+    - name: Define profiles
+      block:
+        - name: Define each RACF profile
+          ibm.ibm_zos_core.zos_tso_command:
+            commands:
+              - >-
+                RDEFINE {{ item.class }} '{{ item.name }}'
+                UACC({{ item.uacc }})
+          loop: "{{ racf_profiles }}"
+          loop_control:
+            label: "{{ item.class }} {{ item.name }}"
+          register: define_results
+
+        # Reached only if all definitions in the loop succeeded.
+        - name: Record profiles created by this play
+          ansible.builtin.set_fact:
+            created_racf_profiles: >-
+              {{
+                define_results.results
+                | selectattr('changed', 'defined')
+                | selectattr('changed')
+                | map(attribute='item')
+                | list
+              }}
+
+        - name: Complete the profile setup
+          ansible.builtin.debug:
+            msg: "All requested RACF profiles were defined."
+
+      rescue:
+        - ansible.builtin.set_fact:
+            created_racf_profiles: >-
+              {{
+                (define_results.results | default([]))
+                | selectattr('changed', 'defined')
+                | selectattr('changed')
+                | map(attribute='item')
+                | list
+              }}
+
+        - name: Remove profiles in reverse order
+          ibm.ibm_zos_core.zos_tso_command:
+            commands:
+              - "RDELETE {{ item.class }} '{{ item.name }}'"
+          loop: "{{ created_racf_profiles | reverse | list }}"
+          loop_control:
+            label: "{{ item.class }} {{ item.name }}"
+          when: created_racf_profiles | length > 0
+
+        - name: Fail the play after rollback
+          ansible.builtin.fail:
+            msg: >-
+              Profile setup failed.
+
+      always:
+        - name: Show rollback tracking
+          ansible.builtin.debug:
+            var: created_racf_profiles
