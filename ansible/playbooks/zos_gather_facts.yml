@@ -1,0 +1,77 @@
+---
+- name: Gather z/OS system facts
+  hosts: zoslab
+  gather_facts: true
+
+  collections:
+    - ibm.ibm_zos_core
+
+  environment: "{{ environment_vars }}"
+
+  tasks:
+
+    # Example 1: Gather all available facts
+
+    - name: Gather all z/OS facts
+      zos_gather_facts: {}
+      register: all_facts
+
+    - name: Display all z/OS facts
+      ansible.builtin.debug:
+        var: all_facts.ansible_facts
+
+    # Example 2: Gather system facts only
+
+    - name: Gather system facts
+      zos_gather_facts:
+        gather_subset:
+          - sys
+      register: system_facts
+
+    - name: Display system facts
+      ansible.builtin.debug:
+        var: system_facts.ansible_facts
+
+    # Example 3: Gather multiple subsets
+
+    - name: Gather IPL and CPU facts
+      zos_gather_facts:
+        gather_subset:
+          - ipl
+          - cpu
+      register: hardware_facts
+
+    - name: Display IPL and CPU facts
+      ansible.builtin.debug:
+        var: hardware_facts.ansible_facts
+
+    # Example 4: Filter specific facts
+
+    - name: Gather selected system information
+      zos_gather_facts:
+        gather_subset:
+          - all
+        filter:
+          - sys_name
+          - sysplex_name
+          - lpar_name
+          - product_version
+          - product_release
+          - ipl_volume
+      register: selected_facts
+
+    - name: Display selected facts
+      ansible.builtin.debug:
+        var: selected_facts.ansible_facts
+
+    # Example 5: Access individual facts
+
+    - name: Display individual system information
+      ansible.builtin.debug:
+        msg:
+          - "System name: {{ ansible_facts.sys_name }}"
+          - "Sysplex name: {{ ansible_facts.sysplex_name }}"
+          - "LPAR name: {{ ansible_facts.lpar_name }}"
+          - "z/OS version: {{ ansible_facts.product_version }}"
+          - "z/OS release: {{ ansible_facts.product_release }}"
+          - "IPL volume: {{ ansible_facts.ipl_volume }}"
