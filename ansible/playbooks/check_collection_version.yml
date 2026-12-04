@@ -34,6 +34,10 @@
       register: racf_result
       changed_when: false
       when: collection_version is version(required_version, 'lt')
+   
+   - name: Display LISTUSER output
+     ansible.builtin.debug:
+     msg: "{{ racf_result.output[0].content }}"
 
     - name: Query RACF with the newer module
       ansible.builtin.include_tasks: query_racf_new.yml
