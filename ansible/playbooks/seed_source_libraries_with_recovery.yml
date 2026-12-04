@@ -51,7 +51,7 @@
               to: IBM-1047
           loop: "{{ missing_members }}"
           register: copy_result
-          failed_when: copy_result is failed or not (copy_result.changed | default(false) | bool)
+          failed_when: copy_result is failed or copy_result is not changed
           until: copy_result is succeeded
           retries: 3
           delay: 5
@@ -88,7 +88,7 @@
               to: IBM-1047
           loop: "{{ existing_members }}"
           register: recovery_copy
-          failed_when: recovery_copy is failed or not (recovery_copy.changed | default(false) | bool)
+          failed_when: recovery_copy is failed or recovery_copy is not changed
           until: recovery_copy is succeeded
           retries: 3
           delay: 5
