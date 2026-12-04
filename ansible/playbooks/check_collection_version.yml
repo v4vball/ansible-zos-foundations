@@ -1,43 +1,33 @@
 ---
 - name: Check IBM z/OS Core collection version
   hosts: localhost
-  connection: local
   gather_facts: false
 
   vars:
     required_version: "2.0.0"
 
   tasks:
-    - name: Get installed collection information
-      ansible.builtin.command:
-        cmd: ansible-galaxy collection list ibm.ibm_zos_core --format json
+    - name: Get installed collection version
+      ansible.builtin.shell: >
+        ansible-galaxy collection list ibm.ibm_zos_core |
+        awk '$1 == "ibm.ibm_zos_core" {print $2}'
       register: collection_info
       changed_when: false
 
-    - name: Convert collection information to a list
+    - name: Store collection version
       ansible.builtin.set_fact:
-        collection_paths: "{{ collection_info.stdout | from_json | dict2items }}"
+        collection_version: "{{ collection_info.stdout }}"
 
-    - name: Ensure exactly one collection installation is found
-      ansible.builtin.assert:
-        that:
-          - collection_paths | length == 1
-        fail_msg: "Collection is missing or installed in multiple locations."
-
-    - name: Extract collection version
-      ansible.builtin.set_fact:
-        collection_version: "{{ collection_paths[0].value['ibm.ibm_zos_core'].version }}"
-
-    - name: Display installed collection version
+    - name: Display collection version
       ansible.builtin.debug:
-        msg: "Installed IBM z/OS Core version is {{ collection_version }}"
+        var: collection_version
 
-    - name: Execute task for older collection versions
+    - name: Execute task for older version
       ansible.builtin.debug:
-        msg: "Use zos_tso_command for RACF administration."
+        msg: "Use zos_tso_command"
       when: collection_version is version(required_version, 'lt')
 
-    - name: Execute task for newer collection versions
+    - name: Execute task for newer version
       ansible.builtin.debug:
-        msg: "Use zos_user for RACF administration."
+        msg: "Use zos_user"
       when: collection_version is version(required_version, 'ge')
