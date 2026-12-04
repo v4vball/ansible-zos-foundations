@@ -1,16 +1,20 @@
 ---
-- name: Check IBM z/OS Core collection version
-  hosts: localhost
+- name: Query RACF using the installed collection version
+  hosts: zoslab
   gather_facts: false
+  collections:
+    - ibm.ibm_zos_core
 
   vars:
-    required_version: "2.0.0"
+    required_version: "2.1.0"
+    racf_user: "{{ ansible_user }}"
 
   tasks:
     - name: Get installed collection version
       ansible.builtin.shell: >
         ansible-galaxy collection list ibm.ibm_zos_core |
         awk '$1 == "ibm.ibm_zos_core" {print $2}'
+      delegate_to: localhost
       register: collection_info
       changed_when: false
 
@@ -22,12 +26,15 @@
       ansible.builtin.debug:
         var: collection_version
 
-    - name: Execute task for older version
-      ansible.builtin.debug:
-        msg: "Use zos_tso_command"
+    - name: Query RACF with TSO command
+      zos_tso_command:
+        commands:
+          - "LISTUSER {{ racf_user }}"
+      environment: "{{ environment_vars }}"
+      register: racf_result
+      changed_when: false
       when: collection_version is version(required_version, 'lt')
 
-    - name: Execute task for newer version
-      ansible.builtin.debug:
-        msg: "Use zos_user"
+    - name: Query RACF with the newer module
+      ansible.builtin.include_tasks: query_racf_new.yml
       when: collection_version is version(required_version, 'ge')
