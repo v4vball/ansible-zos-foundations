@@ -1,0 +1,43 @@
+---
+- name: Check IBM z/OS Core collection version
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    required_version: "2.0.0"
+
+  tasks:
+    - name: Get installed collection information
+      ansible.builtin.command:
+        cmd: ansible-galaxy collection list ibm.ibm_zos_core --format json
+      register: collection_info
+      changed_when: false
+
+    - name: Convert collection information to a list
+      ansible.builtin.set_fact:
+        collection_paths: "{{ collection_info.stdout | from_json | dict2items }}"
+
+    - name: Ensure exactly one collection installation is found
+      ansible.builtin.assert:
+        that:
+          - collection_paths | length == 1
+        fail_msg: "Collection is missing or installed in multiple locations."
+
+    - name: Extract collection version
+      ansible.builtin.set_fact:
+        collection_version: "{{ collection_paths[0].value['ibm.ibm_zos_core'].version }}"
+
+    - name: Display installed collection version
+      ansible.builtin.debug:
+        msg: "Installed IBM z/OS Core version is {{ collection_version }}"
+
+    - name: Execute task for older collection versions
+      ansible.builtin.debug:
+        msg: "Use zos_tso_command for RACF administration."
+      when: collection_version is version(required_version, 'lt')
+
+    - name: Execute task for newer collection versions
+      ansible.builtin.debug:
+        msg: "Use zos_user for RACF administration."
+      when: collection_version is version(required_version, 'ge')
