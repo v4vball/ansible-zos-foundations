@@ -7,7 +7,7 @@
 
   vars:
     required_version: "2.1.0"
-    racf_user: "{{ GAMA01 }}"
+    racf_user: "GAMA01"
 
   tasks:
     - name: Get installed collection version
