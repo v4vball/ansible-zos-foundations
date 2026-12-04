@@ -45,6 +45,7 @@
             dest: "{{ prefix }}.{{ item.llq }}({{ item.member }})"
             remote_src: false
             force: false
+            force_lock: true
             encoding:
               from: UTF-8
               to: IBM-1047
@@ -72,6 +73,7 @@
             name: "{{ prefix }}.{{ item.llq }}({{ item.member }})"
             type: member
             state: absent
+            force: true
           loop: "{{ existing_members }}"
 
         - name: Copy replacement members
@@ -80,6 +82,7 @@
             dest: "{{ prefix }}.{{ item.llq }}({{ item.member }})"
             remote_src: false
             force: false
+            force_lock: true
             encoding:
               from: UTF-8
               to: IBM-1047
@@ -95,7 +98,7 @@
           ansible.builtin.debug:
             msg: "Copy and recovery phase finished. Existing members identified: {{ existing_members | length }}."
 
-    - name: Verify that all six sample members exist
+    - name: Verify that all  sample members exist
       zos_find:
         pds_patterns:
           - "{{ prefix }}.{{ item.llq }}"
